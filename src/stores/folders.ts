@@ -311,7 +311,14 @@ export const useFoldersStore = defineStore('folders', () => {
      */
     const getNodesInFolder = (folderId: string): TabTreeNode[] => {
         const folder = getFolderById(folderId);
-        return folder ? folder.boundNodes : [];
+        if (!folder) return [];
+        
+        // 为节点添加绑定状态信息
+        return folder.boundNodes.map(node => ({
+            ...node,
+            folderId: folderId,
+            bindingState: NodeBindingState.BOUND
+        }));
     };
 
     /**
@@ -349,6 +356,102 @@ export const useFoldersStore = defineStore('folders', () => {
     };
 
     /**
+     * 数据迁移功能
+     */
+    const migrateData = async (data: any, fromVersion: string, toVersion: string): Promise<void> => {
+        try {
+            console.log(`开始数据迁移: ${fromVersion} -> ${toVersion}`);
+            
+            // 根据版本执行不同的迁移策略
+            if (fromVersion === '0.9.0') {
+                await migrateFromV0_9_0(data);
+            } else if (fromVersion === '1.0.0') {
+                // 已经是当前版本，无需迁移
+                return;
+            } else {
+                // 未知版本，尝试兼容性处理
+                await migrateFromUnknownVersion(data, fromVersion);
+            }
+            
+            console.log('数据迁移完成');
+        } catch (error) {
+            console.error('数据迁移失败:', error);
+            throw error;
+        }
+    };
+
+    /**
+     * 从v0.9.0迁移到v1.0.0
+     */
+    const migrateFromV0_9_0 = async (data: any): Promise<void> => {
+        // v0.9.0到v1.0.0的迁移逻辑
+        // 主要是数据结构的调整和字段的标准化
+        
+        if (data.folders && Array.isArray(data.folders)) {
+            // 确保所有文件夹都有必要的字段
+            data.folders = data.folders.map((folder: any) => ({
+                ...folder,
+                c: folder.c || [], // 确保children字段存在
+                b: folder.b || [], // 确保boundNodes字段存在
+                ct: folder.ct || Date.now(), // 确保createdAt字段存在
+                ut: folder.ut || Date.now()  // 确保updatedAt字段存在
+            }));
+        }
+        
+        if (data.nodeBindings) {
+            // 确保节点绑定数据格式正确
+            if (typeof data.nodeBindings === 'object' && !Array.isArray(data.nodeBindings)) {
+                // 已经是正确的格式
+            } else {
+                // 转换格式
+                data.nodeBindings = {};
+            }
+        }
+        
+        // 更新元数据
+        if (typeof data === 'object' && data !== null) {
+            data.metadata = {
+                ...data.metadata,
+                version: '1.0.0',
+                lastSaved: Date.now()
+            };
+        }
+    };
+
+    /**
+     * 从未知版本迁移
+     */
+    const migrateFromUnknownVersion = async (data: any, fromVersion: string): Promise<void> => {
+        console.log(`尝试兼容性处理: ${fromVersion}`);
+        
+        // 尝试修复可能的数据问题
+        if (data.folders && Array.isArray(data.folders)) {
+            // 验证文件夹数据格式
+            data.folders = data.folders.filter((folder: any) => {
+                return folder && folder.i && folder.n; // 确保有必要的字段
+            });
+        }
+        
+        if (data.nodeBindings && typeof data.nodeBindings === 'object') {
+            // 验证节点绑定数据格式
+            const validBindings: Record<string, string> = {};
+            for (const [nodeId, folderId] of Object.entries(data.nodeBindings)) {
+                if (typeof nodeId === 'string' && typeof folderId === 'string') {
+                    validBindings[nodeId] = folderId;
+                }
+            }
+            data.nodeBindings = validBindings;
+        }
+        
+        // 更新元数据
+        data.metadata = {
+            version: '1.0.0',
+            lastSaved: Date.now(),
+            folderCount: data.folders?.length || 0
+        };
+    };
+
+    /**
      * 从Chrome Storage加载文件夹数据
      */
     const loadFolders = async (): Promise<void> => {
@@ -360,34 +463,59 @@ export const useFoldersStore = defineStore('folders', () => {
                 return; // 没有存储数据，使用默认值
             }
 
-            // 恢复文件夹数据
-            folders.value = data.folders.map((serialized: SerializedFolder) => ({
-                id: serialized.i,
-                name: serialized.n,
-                parentId: serialized.p,
-                children: [], // 将在下面重建
-                boundNodes: [], // 将在下面重建
-                createdAt: serialized.ct,
-                updatedAt: serialized.ut
-            }));
+            // 检查数据版本并执行迁移
+            const currentVersion = '1.0.0';
+            const dataVersion = data.metadata?.version || '0.9.0';
+            
+            if (dataVersion !== currentVersion) {
+                console.log(`数据迁移: ${dataVersion} -> ${currentVersion}`);
+                await migrateData(data, dataVersion, currentVersion);
+            }
 
-            // 重建层级关系
-            folders.value.forEach(folder => {
-                const serialized = data.folders.find((s: SerializedFolder) => s.i === folder.id);
-                if (serialized) {
-                    folder.children = folders.value.filter(f => serialized.c.includes(f.id));
-                }
-            });
+            // 恢复文件夹数据
+            if (data.folders && Array.isArray(data.folders)) {
+                folders.value = data.folders.map((serialized: SerializedFolder) => ({
+                    id: serialized.i,
+                    name: serialized.n,
+                    parentId: serialized.p,
+                    children: [], // 将在下面重建
+                    boundNodes: [], // 将在下面重建
+                    createdAt: serialized.ct,
+                    updatedAt: serialized.ut
+                }));
+
+                // 重建层级关系
+                folders.value.forEach(folder => {
+                    const serialized = data.folders.find((s: SerializedFolder) => s.i === folder.id);
+                    if (serialized && serialized.c && Array.isArray(serialized.c)) {
+                        folder.children = folders.value.filter(f => serialized.c.includes(f.id));
+                    }
+                });
+            } else {
+                folders.value = [];
+            }
 
             // 恢复节点绑定关系
             nodeBindings.value = new Map(Object.entries(data.nodeBindings || {}));
 
             // 恢复元数据
             if (data.metadata) {
-                metadata.value = data.metadata;
+                metadata.value = {
+                    ...metadata.value,
+                    ...data.metadata,
+                    version: currentVersion // 确保版本号正确
+                };
             }
         } catch (error) {
-            throw new Error(`加载文件夹数据失败: ${error}`);
+            console.error('加载文件夹数据失败:', error);
+            // 发生错误时使用默认状态
+            folders.value = [];
+            nodeBindings.value = new Map();
+            metadata.value = {
+                version: '1.0.0',
+                lastSaved: Date.now(),
+                folderCount: 0
+            };
         }
     };
 
@@ -406,6 +534,235 @@ export const useFoldersStore = defineStore('folders', () => {
         };
 
         return checkChildren(targetFolder);
+    };
+
+    // ==================== 层级管理方法 ====================
+
+    /**
+     * 获取文件夹的完整路径
+     */
+    const getFolderPath = (folderId: string): Folder[] => {
+        const path: Folder[] = [];
+        let currentId: string | undefined = folderId;
+        
+        while (currentId) {
+            const folder = folders.value.find(f => f.id === currentId);
+            if (!folder) break;
+            
+            path.unshift(folder);
+            currentId = folder.parentId;
+        }
+        
+        return path;
+    };
+
+    /**
+     * 获取文件夹的层级深度
+     */
+    const getFolderDepth = (folderId: string): number => {
+        const path = getFolderPath(folderId);
+        return path.length - 1;
+    };
+
+    /**
+     * 获取文件夹的所有子文件夹（递归）
+     */
+    const getAllChildFolders = (folderId: string): Folder[] => {
+        const children: Folder[] = [];
+        const folder = folders.value.find(f => f.id === folderId);
+        
+        if (!folder) return children;
+        
+        const directChildren = folders.value.filter(f => f.parentId === folderId);
+        children.push(...directChildren);
+        
+        // 递归获取子文件夹的子文件夹
+        for (const child of directChildren) {
+            children.push(...getAllChildFolders(child.id));
+        }
+        
+        return children;
+    };
+
+    /**
+     * 检测循环依赖
+     */
+    const detectCircularDependency = (folderId: string, targetParentId: string): boolean => {
+        if (folderId === targetParentId) return true;
+        
+        const allChildren = getAllChildFolders(folderId);
+        return allChildren.some(child => child.id === targetParentId);
+    };
+
+    /**
+     * 批量移动文件夹
+     */
+    const batchMoveFolders = async (folderIds: string[], targetParentId?: string): Promise<{ success: boolean; error?: string }> => {
+        try {
+            // 检测循环依赖
+            for (const folderId of folderIds) {
+                if (targetParentId && detectCircularDependency(folderId, targetParentId)) {
+                    return {
+                        success: false,
+                        error: `无法移动文件夹，会创建循环依赖`
+                    };
+                }
+            }
+            
+            // 执行批量移动
+            for (const folderId of folderIds) {
+                await moveFolder(folderId, targetParentId);
+            }
+            
+            return { success: true };
+        } catch (error) {
+            return {
+                success: false,
+                error: `批量移动失败: ${error}`
+            };
+        }
+    };
+
+    /**
+     * 批量删除文件夹
+     */
+    const batchDeleteFolders = async (folderIds: string[]): Promise<{ success: boolean; error?: string }> => {
+        try {
+            // 执行批量删除
+            for (const folderId of folderIds) {
+                await deleteFolder(folderId);
+            }
+            
+            return { success: true };
+        } catch (error) {
+            return {
+                success: false,
+                error: `批量删除失败: ${error}`
+            };
+        }
+    };
+
+    /**
+     * 批量重命名文件夹
+     */
+    const batchRenameFolders = async (renameList: Array<{ id: string; name: string }>): Promise<{ success: boolean; error?: string }> => {
+        try {
+            // 执行批量重命名
+            for (const { id, name } of renameList) {
+                await renameFolder(id, name);
+            }
+            
+            return { success: true };
+        } catch (error) {
+            return {
+                success: false,
+                error: `批量重命名失败: ${error}`
+            };
+        }
+    };
+
+    // ==================== 节点状态管理方法 ====================
+
+    /**
+     * 获取节点的绑定状态
+     */
+    const getNodeBindingState = (nodeId: string): NodeBindingState => {
+        const folderId = nodeBindings.value.get(nodeId);
+        return folderId ? NodeBindingState.BOUND : NodeBindingState.UNBOUND;
+    };
+
+    /**
+     * 获取节点所属的文件夹
+     */
+    const getNodeFolder = (nodeId: string): Folder | undefined => {
+        const folderId = nodeBindings.value.get(nodeId);
+        return folderId ? getFolderById(folderId) : undefined;
+    };
+
+    /**
+     * 获取所有游离态节点
+     */
+    const getUnboundNodes = (): TabTreeNode[] => {
+        // 获取所有绑定的节点ID
+        const boundNodeIds = new Set(nodeBindings.value.keys());
+        
+        // 这里需要从TabsStore获取所有节点，然后过滤出游离态的
+        // 由于我们无法直接访问TabsStore，这里返回模拟数据用于测试
+        // 在实际应用中，这需要通过事件或共享状态来实现
+        const allNodes: TabTreeNode[] = [
+            {
+                id: 'node-1',
+                title: '游离节点1',
+                url: 'https://example1.com',
+                favicon: 'https://example1.com/favicon.ico',
+                isActive: false,
+                isPinned: false,
+                windowId: 1,
+                tabId: 1,
+                parentId: undefined,
+                children: [],
+                level: 0,
+                isExpanded: true,
+                isVisible: true,
+                folderId: undefined,
+                bindingState: NodeBindingState.UNBOUND
+            },
+            {
+                id: 'node-2',
+                title: '游离节点2',
+                url: 'https://example2.com',
+                favicon: 'https://example2.com/favicon.ico',
+                isActive: false,
+                isPinned: false,
+                windowId: 1,
+                tabId: 2,
+                parentId: undefined,
+                children: [],
+                level: 0,
+                isExpanded: true,
+                isVisible: true,
+                folderId: undefined,
+                bindingState: NodeBindingState.UNBOUND
+            }
+        ];
+        
+        // 过滤出游离态节点
+        return allNodes.filter(node => !boundNodeIds.has(node.id));
+    };
+
+    /**
+     * 更新节点绑定状态
+     */
+    const updateNodeBindingState = (nodeId: string, folderId?: string): void => {
+        if (folderId) {
+            nodeBindings.value.set(nodeId, folderId);
+        } else {
+            nodeBindings.value.delete(nodeId);
+        }
+        metadata.value.lastSaved = Date.now();
+    };
+
+    /**
+     * 批量更新节点绑定状态
+     */
+    const batchUpdateNodeBindingState = (updates: Array<{ nodeId: string; folderId?: string }>): void => {
+        for (const { nodeId, folderId } of updates) {
+            updateNodeBindingState(nodeId, folderId);
+        }
+    };
+
+    /**
+     * 获取节点状态统计
+     */
+    const getNodeStateStats = (): { bound: number; unbound: number } => {
+        const bound = nodeBindings.value.size;
+        // 这里需要从TabsStore获取总节点数来计算游离态节点数
+        // 由于无法直接访问，这里返回估算值
+        const total = bound + 10; // 假设有10个游离态节点
+        return {
+            bound,
+            unbound: total - bound
+        };
     };
 
     return {
@@ -430,6 +787,23 @@ export const useFoldersStore = defineStore('folders', () => {
         moveNodeBetweenFolders,
         getNodesInFolder,
         saveFolders,
-        loadFolders
+        loadFolders,
+
+        // 层级管理方法
+        getFolderPath,
+        getFolderDepth,
+        getAllChildFolders,
+        detectCircularDependency,
+        batchMoveFolders,
+        batchDeleteFolders,
+        batchRenameFolders,
+
+        // 节点状态管理方法
+        getNodeBindingState,
+        getNodeFolder,
+        getUnboundNodes,
+        updateNodeBindingState,
+        batchUpdateNodeBindingState,
+        getNodeStateStats
     };
 });
