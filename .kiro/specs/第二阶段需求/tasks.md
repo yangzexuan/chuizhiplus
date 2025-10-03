@@ -6,7 +6,7 @@
 
 ## 实施任务
 
-- [ ] 1. 扩展数据模型和类型定义
+- [x] 1. 扩展数据模型和类型定义
 - [x] 1.1 定义文件夹相关类型
   - 创建Folder接口，包含id、name、parentId、children等字段
   - 定义NodeBinding接口，管理节点与文件夹的绑定关系
@@ -21,7 +21,7 @@
   - 定义菜单选项配置接口
   - _Requirements: REQ-CONTEXT-001, REQ-CONTEXT-002_
 
-- [ ] 1.3 扩展存储模式
+- [x] 1.3 扩展存储模式
   - 定义FolderStorageSchema接口，管理Chrome Storage结构
   - 创建SerializedFolder接口，优化存储格式
   - 定义存储版本管理机制
