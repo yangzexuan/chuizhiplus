@@ -69,7 +69,7 @@ const isVirtualScrollEnabled = computed(() =>
  */
 const visibleFolders = computed<Folder[]>(() => {
   // 优先使用props中的文件夹数据，否则使用Store中的数据
-  const folders = props.folders || foldersStore.getRootFolders;
+  const folders = props.folders || foldersStore.getRootFolders || [];
   
   if (!props.searchQuery.trim()) {
     return folders;

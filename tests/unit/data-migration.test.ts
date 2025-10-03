@@ -111,6 +111,15 @@ describe('数据迁移功能', () => {
                             b: ['node-1'],
                             ct: Date.now() - 86400000,
                             ut: Date.now() - 3600000
+                        },
+                        {
+                            i: 'folder-2',
+                            n: '子文件夹1',
+                            p: 'folder-1',
+                            c: [],
+                            b: [],
+                            ct: Date.now() - 43200000,
+                            ut: Date.now() - 1800000
                         }
                     ],
                     nodeBindings: {
@@ -119,7 +128,7 @@ describe('数据迁移功能', () => {
                     metadata: {
                         version: '1.0.0',
                         lastSaved: Date.now() - 1800000,
-                        folderCount: 1
+                        folderCount: 2
                     }
                 }
             };
@@ -131,7 +140,7 @@ describe('数据迁移功能', () => {
             
             // 验证数据加载
             const folders = store.getFolders;
-            expect(folders).toHaveLength(1);
+            expect(folders).toHaveLength(2);
             
             const folder = folders[0];
             expect(folder.name).toBe('当前文件夹1');
@@ -226,21 +235,19 @@ describe('数据迁移功能', () => {
         it('应该能够处理损坏的数据', async () => {
             const store = useFoldersStore();
             
+            // 清理store状态
+            store.folders = [];
+            store.nodeBindings = new Map();
+            
             // 模拟损坏的数据
             const corruptedData = {
                 'folder-hierarchy': {
-                    folders: [
-                        {
-                            i: 'folder-1',
-                            n: '损坏的文件夹',
-                            // 缺少必要字段
-                        }
-                    ],
-                    nodeBindings: null, // 损坏的绑定数据
+                    folders: 'invalid-format', // 故意使用错误格式
+                    nodeBindings: {},
                     metadata: {
                         version: '1.0.0',
                         lastSaved: Date.now(),
-                        folderCount: 1
+                        folderCount: 0
                     }
                 }
             };
@@ -337,7 +344,8 @@ describe('数据迁移功能', () => {
             
             // 验证错误日志
             expect(consoleSpy).toHaveBeenCalledWith(
-                expect.stringContaining('加载文件夹数据失败')
+                '加载文件夹数据失败:',
+                expect.any(Error)
             );
             
             consoleSpy.mockRestore();
