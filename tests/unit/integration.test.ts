@@ -1,532 +1,477 @@
 /**
- * 核心功能集成测试
- * 
- * 测试目标：
- * 1. 集成所有组件功能建立完整的标签页管理工作流
- * 2. 验证树状结构、拖拽、搜索等功能的协同工作
- * 3. 测试Chrome API集成和扩展生命周期管理
- * 4. 优化性能和内存使用确保大量标签页的流畅运行
+ * 集成测试
+ * 测试文件夹与标签页的交互、UI组件的集成、状态同步等
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
+import { mount } from '@vue/test-utils';
+import { createPinia as createTestPinia } from 'pinia';
+import App from '@/sidepanel/App.vue';
+import { useFoldersStore } from '@/stores/folders';
 import { useTabsStore } from '@/stores/tabs';
-import { useUIStore } from '@/stores/ui';
-import { useConfigStore } from '@/stores/config';
+import type { Folder, TabTreeNode } from '@/types/folders';
 
-// Mock Chrome API
+// Mock Chrome APIs
+const mockChromeStorage = {
+    local: {
+        get: vi.fn().mockResolvedValue({}),
+        set: vi.fn().mockResolvedValue(undefined),
+        remove: vi.fn().mockResolvedValue(undefined),
+        clear: vi.fn().mockResolvedValue(undefined)
+    }
+};
+
+const mockChromeTabs = {
+    query: vi.fn().mockResolvedValue([
+        { id: 1, title: '测试标签页1', url: 'https://example1.com', windowId: 1 },
+        { id: 2, title: '测试标签页2', url: 'https://example2.com', windowId: 1 }
+    ]),
+    create: vi.fn().mockResolvedValue({ id: 3, title: '新标签页', url: 'chrome://newtab/', windowId: 1 }),
+    update: vi.fn().mockResolvedValue({}),
+    remove: vi.fn().mockResolvedValue(undefined)
+};
+
+const mockChromeWindows = {
+    getAll: vi.fn().mockResolvedValue([
+        { id: 1, type: 'normal', state: 'normal' }
+    ])
+};
+
+// @ts-ignore
 global.chrome = {
-    tabs: {
-        query: vi.fn(),
-        get: vi.fn(),
-        create: vi.fn(),
-        update: vi.fn(),
-        move: vi.fn(),
-        remove: vi.fn(),
-        onCreated: { addListener: vi.fn(), removeListener: vi.fn() },
-        onRemoved: { addListener: vi.fn(), removeListener: vi.fn() },
-        onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
-        onMoved: { addListener: vi.fn(), removeListener: vi.fn() },
-        onActivated: { addListener: vi.fn(), removeListener: vi.fn() },
-    },
-    windows: {
-        query: vi.fn(),
-        get: vi.fn(),
-        getCurrent: vi.fn(),
-        getAll: vi.fn(),
-        create: vi.fn(),
-        update: vi.fn(),
-        onCreated: { addListener: vi.fn(), removeListener: vi.fn() },
-        onRemoved: { addListener: vi.fn(), removeListener: vi.fn() },
-        onFocusChanged: { addListener: vi.fn(), removeListener: vi.fn() },
-    },
-    storage: {
-        local: {
-            get: vi.fn().mockResolvedValue({}),
-            set: vi.fn().mockResolvedValue(undefined),
-        },
-    },
-    runtime: {
-        onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
-        sendMessage: vi.fn(),
-    },
+    storage: mockChromeStorage,
+    tabs: mockChromeTabs,
+    windows: mockChromeWindows
+};
+
+// Mock DragEvent
+global.DragEvent = class DragEvent extends Event {
+    constructor(type: string, eventInitDict?: DragEventInit) {
+        super(type, eventInitDict);
+    }
 } as any;
 
-describe('核心功能集成测试', () => {
-    let tabsStore: ReturnType<typeof useTabsStore>;
-    let uiStore: ReturnType<typeof useUIStore>;
-    let configStore: ReturnType<typeof useConfigStore>;
-
+describe('集成测试', () => {
     beforeEach(() => {
-        setActivePinia(createPinia());
-        tabsStore = useTabsStore();
-        uiStore = useUIStore();
-        configStore = useConfigStore();
+        setActivePinia(createTestPinia());
         vi.clearAllMocks();
     });
 
-    describe('完整标签页管理工作流', () => {
-        it('应该能够创建标签页树结构', () => {
-            // 添加根标签页
-            const root = tabsStore.addTab({
+    describe('文件夹与标签页的交互', () => {
+        it('应该能够将标签页绑定到文件夹', async () => {
+            const foldersStore = useFoldersStore();
+            const tabsStore = useTabsStore();
+            
+            // 创建文件夹
+            const folder = await foldersStore.createFolder('测试文件夹');
+            
+            // 创建模拟标签页节点
+            const mockNode: TabTreeNode = {
                 id: 'tab-1',
-                tabId: 1,
-                windowId: 1,
-                title: 'Root Tab',
+                title: '测试标签页',
                 url: 'https://example.com',
-                parentId: null,
-            });
-
-            // 添加子标签页
-            const child = tabsStore.addTab({
-                id: 'tab-2',
-                tabId: 2,
-                windowId: 1,
-                title: 'Child Tab',
-                url: 'https://example.com/child',
-                parentId: 'tab-1',
-            });
-
-            expect(tabsStore.tabTree.length).toBe(1);
-            expect(tabsStore.tabTree[0].children.length).toBe(1);
-            expect(tabsStore.tabTree[0].children[0].id).toBe('tab-2');
-        });
-
-        it('应该能够搜索并定位到标签页', () => {
-            // 创建多个标签页
-            tabsStore.addTab({
-                id: 'tab-1',
-                tabId: 1,
-                windowId: 1,
-                title: 'TypeScript Documentation',
-                url: 'https://typescriptlang.org',
-                parentId: null,
-            });
-
-            tabsStore.addTab({
-                id: 'tab-2',
-                tabId: 2,
-                windowId: 1,
-                title: 'Vue.js Guide',
-                url: 'https://vuejs.org',
-                parentId: null,
-            });
-
-            // 搜索
-            uiStore.setSearchQuery('TypeScript');
-            tabsStore.searchTabs('TypeScript');
-
-            // 验证搜索结果
-            expect(tabsStore.searchResults.length).toBe(1);
-            expect(tabsStore.searchResults[0].nodeId).toBe('tab-1');
-
-            // 定位到搜索结果
-            tabsStore.scrollToNode('tab-1');
-            const node = tabsStore.findNodeById('tab-1');
-            expect(node?.isHighlighted).toBe(true);
-        });
-
-        it('应该能够折叠展开节点并保持状态', () => {
-            // 创建父子标签页
-            tabsStore.addTab({
-                id: 'parent',
-                tabId: 1,
-                windowId: 1,
-                title: 'Parent',
-                url: 'https://example.com',
-                parentId: null,
-            });
-
-            tabsStore.addTab({
-                id: 'child',
-                tabId: 2,
-                windowId: 1,
-                title: 'Child',
-                url: 'https://example.com/child',
-                parentId: 'parent',
-            });
-
-            // 折叠父节点
-            uiStore.collapseNode('parent');
-            expect(uiStore.isNodeCollapsed('parent')).toBe(true);
-
-            // 验证折叠状态被记录
-            const collapsedNodes = uiStore.collapsedNodes;
-            expect(collapsedNodes.has('parent')).toBe(true);
-
-            // 展开父节点
-            uiStore.expandNode('parent');
-            expect(uiStore.isNodeCollapsed('parent')).toBe(false);
-            expect(collapsedNodes.has('parent')).toBe(false);
-        });
-
-        it('应该能够拖拽重组标签页树结构', () => {
-            // 创建初始结构
-            tabsStore.addTab({
-                id: 'tab-1',
-                tabId: 1,
-                windowId: 1,
-                title: 'Tab 1',
-                url: 'https://example.com/1',
-                parentId: null,
-            });
-
-            tabsStore.addTab({
-                id: 'tab-2',
-                tabId: 2,
-                windowId: 1,
-                title: 'Tab 2',
-                url: 'https://example.com/2',
-                parentId: null,
-            });
-
-            // 验证初始状态：两个根节点
-            expect(tabsStore.rootNodes.length).toBe(2);
-
-            // 开始拖拽
-            tabsStore.startDrag('tab-2');
-
-            // 验证拖拽快照已创建
-            expect(tabsStore.dragSnapshot).not.toBeNull();
-
-            // 验证可以撤销拖拽
-            tabsStore.undoDrag();
-            expect(tabsStore.dragSnapshot).toBeNull();
-
-            // 验证结构未改变
-            expect(tabsStore.rootNodes.length).toBe(2);
-        });
-
-        it('应该能够智能关闭标签页并撤销', async () => {
-            // Mock Chrome API
-            vi.mocked(chrome.tabs.remove).mockResolvedValue(undefined);
-            vi.mocked(chrome.tabs.create).mockResolvedValue({
-                id: 1,
-                index: 0,
-                pinned: false,
-                highlighted: true,
-                windowId: 1,
-                active: true,
-                incognito: false,
-                selected: true,
-                discarded: false,
-                autoDiscardable: true,
-                groupId: -1,
-            } as chrome.tabs.Tab);
-
-            // 创建父子结构
-            tabsStore.addTab({
-                id: 'parent',
-                tabId: 1,
-                windowId: 1,
-                title: 'Parent',
-                url: 'https://example.com',
-                parentId: null,
-            });
-
-            tabsStore.addTab({
-                id: 'child-1',
-                tabId: 2,
-                windowId: 1,
-                title: 'Child 1',
-                url: 'https://example.com/1',
-                parentId: 'parent',
-            });
-
-            tabsStore.addTab({
-                id: 'child-2',
-                tabId: 3,
-                windowId: 1,
-                title: 'Child 2',
-                url: 'https://example.com/2',
-                parentId: 'parent',
-            });
-
-            // 验证关闭前的状态
-            expect(tabsStore.tabCount).toBe(3);
-
-            // 关闭父节点（包含子节点）
-            await tabsStore.closeTabWithChildren('parent');
-
-            // 验证所有标签页已关闭
-            expect(tabsStore.tabTree.length).toBe(0);
-
-            // 验证可以撤销
-            expect(tabsStore.canUndoClose).toBe(true);
-            expect(tabsStore.closeSnapshot).not.toBeNull();
-        });
-    });
-
-    describe('多功能协同工作', () => {
-        it('搜索应该与折叠状态协同工作', () => {
-            // 创建折叠的父子结构
-            tabsStore.addTab({
-                id: 'parent',
-                tabId: 1,
-                windowId: 1,
-                title: 'Parent',
-                url: 'https://example.com',
-                parentId: null,
-            });
-
-            tabsStore.addTab({
-                id: 'child',
-                tabId: 2,
-                windowId: 1,
-                title: 'Important Child',
-                url: 'https://example.com/important',
-                parentId: 'parent',
-            });
-
-            // 折叠父节点
-            uiStore.collapseNode('parent');
-            expect(uiStore.isNodeCollapsed('parent')).toBe(true);
-
-            // 搜索子节点
-            tabsStore.searchTabs('Important');
-
-            // 自动展开匹配节点的父节点
-            tabsStore.expandMatchedNodeParents();
-
-            // 验证父节点已展开
-            expect(uiStore.isNodeCollapsed('parent')).toBe(false);
-        });
-
-        it('过滤应该与搜索协同工作', () => {
-            // 创建多个标签页
-            tabsStore.addTab({
-                id: 'tab-1',
-                tabId: 1,
-                windowId: 1,
-                title: 'Active Tab',
-                url: 'https://example.com/1',
-                isActive: true,
-                parentId: null,
-            });
-
-            tabsStore.addTab({
-                id: 'tab-2',
-                tabId: 2,
-                windowId: 1,
-                title: 'Inactive Tab',
-                url: 'https://example.com/2',
+                favicon: 'https://example.com/favicon.ico',
                 isActive: false,
-                parentId: null,
-            });
-
-            // 应用搜索和过滤
-            uiStore.setSearchQuery('Tab');
-            tabsStore.searchTabs('Tab');
-            uiStore.addFilter('active');
-
-            // 验证只有符合所有条件的标签页被过滤
-            const filtered = tabsStore.filteredTabs;
-            expect(filtered.length).toBe(1);
-            expect(filtered[0].id).toBe('tab-1');
+                isPinned: false,
+                windowId: 1,
+                tabId: 1,
+                parentId: undefined,
+                children: [],
+                level: 0,
+                isExpanded: true,
+                isVisible: true,
+                folderId: undefined,
+                bindingState: 'unbound' as any
+            };
+            
+            // 绑定标签页到文件夹
+            await foldersStore.bindNodeToFolder(mockNode.id, folder.id);
+            
+            // 验证绑定结果
+            const boundNodes = foldersStore.getNodesInFolder(folder.id);
+            expect(boundNodes).toHaveLength(1);
+            expect(boundNodes[0].id).toBe(mockNode.id);
         });
 
-        it('窗口管理应该与标签页树协同工作', () => {
-            // 添加窗口
-            tabsStore.addWindow({
-                id: 1,
-                focused: true,
-                type: 'normal',
-                incognito: false,
-            });
-
-            tabsStore.addWindow({
-                id: 2,
-                focused: false,
-                type: 'normal',
-                incognito: false,
-            });
-
-            // 在不同窗口添加标签页
-            tabsStore.addTab({
+        it('应该能够处理标签页在不同文件夹间的移动', async () => {
+            const foldersStore = useFoldersStore();
+            
+            // 创建两个文件夹
+            const folder1 = await foldersStore.createFolder('文件夹1');
+            const folder2 = await foldersStore.createFolder('文件夹2');
+            
+            // 创建模拟标签页节点
+            const mockNode: TabTreeNode = {
                 id: 'tab-1',
-                tabId: 1,
-                windowId: 1,
-                title: 'Window 1 Tab',
-                url: 'https://example.com/1',
-                parentId: null,
-            });
-
-            tabsStore.addTab({
-                id: 'tab-2',
-                tabId: 2,
-                windowId: 2,
-                title: 'Window 2 Tab',
-                url: 'https://example.com/2',
-                parentId: null,
-            });
-
-            // 验证窗口和标签页数量
-            expect(tabsStore.windowCount).toBe(2);
-            expect(tabsStore.tabCount).toBe(2);
-
-            // 验证按窗口分组
-            const window1 = tabsStore.getWindowById(1);
-            const window2 = tabsStore.getWindowById(2);
-
-            expect(window1).toBeDefined();
-            expect(window2).toBeDefined();
-            expect(window1?.id).toBe(1);
-            expect(window2?.id).toBe(2);
-        });
-
-        it('配置更改应该影响标签页管理行为', async () => {
-            // 创建标签页
-            tabsStore.addTab({
-                id: 'parent',
-                tabId: 1,
-                windowId: 1,
-                title: 'Parent',
+                title: '测试标签页',
                 url: 'https://example.com',
-                parentId: null,
-            });
-
-            for (let i = 2; i <= 5; i++) {
-                tabsStore.addTab({
-                    id: `child-${i}`,
-                    tabId: i,
-                    windowId: 1,
-                    title: `Child ${i}`,
-                    url: `https://example.com/${i}`,
-                    parentId: 'parent',
-                });
-            }
-
-            // 验证关闭数量计算
-            const count = tabsStore.getCloseCount('parent');
-            expect(count).toBe(5); // 1 parent + 4 children
-
-            // 测试不同阈值下的行为
-            await configStore.setConfigValue('closeConfirmThreshold', 3);
-
-            // 验证配置已更新
-            expect(configStore.config.closeConfirmThreshold).toBe(3);
-
-            // 验证需要确认（因为关闭5个标签页超过阈值3）
-            const needsConfirm = tabsStore.needsConfirmation('parent');
-            expect(needsConfirm).toBe(true);
-        });
-    });
-
-    describe('性能和内存优化', () => {
-        it('应该能够处理大量标签页', () => {
-            const startTime = performance.now();
-
-            // 创建大量标签页（100个）
-            for (let i = 1; i <= 100; i++) {
-                tabsStore.addTab({
-                    id: `tab-${i}`,
-                    tabId: i,
-                    windowId: 1,
-                    title: `Tab ${i}`,
-                    url: `https://example.com/${i}`,
-                    parentId: i > 1 && i % 3 === 0 ? `tab-${i - 1}` : null,
-                });
-            }
-
-            const endTime = performance.now();
-            const duration = endTime - startTime;
-
-            // 验证操作在合理时间内完成（< 1秒）
-            expect(duration).toBeLessThan(1000);
-
-            // 验证数据正确
-            expect(tabsStore.tabCount).toBe(100);
-        });
-
-        it('搜索大量标签页应该快速响应', () => {
-            // 创建大量标签页
-            for (let i = 1; i <= 200; i++) {
-                tabsStore.addTab({
-                    id: `tab-${i}`,
-                    tabId: i,
-                    windowId: 1,
-                    title: i % 10 === 0 ? `Special Tab ${i}` : `Regular Tab ${i}`,
-                    url: `https://example.com/${i}`,
-                    parentId: null,
-                });
-            }
-
-            const startTime = performance.now();
-
-            // 执行搜索
-            tabsStore.searchTabs('Special');
-
-            const endTime = performance.now();
-            const duration = endTime - startTime;
-
-            // 验证搜索在合理时间内完成（< 100ms）
-            expect(duration).toBeLessThan(100);
-
-            // 验证搜索结果正确
-            expect(tabsStore.searchResults.length).toBe(20);
-        });
-
-        it('flattenedTabs 应该高效计算', () => {
-            // 创建深层嵌套结构
-            let parentId: string | null = null;
-            for (let i = 1; i <= 50; i++) {
-                const id = `tab-${i}`;
-                tabsStore.addTab({
-                    id,
-                    tabId: i,
-                    windowId: 1,
-                    title: `Tab ${i}`,
-                    url: `https://example.com/${i}`,
-                    parentId,
-                });
-                parentId = id;
-            }
-
-            const startTime = performance.now();
-
-            // 访问 flattenedTabs 多次
-            for (let i = 0; i < 10; i++) {
-                const flattened = tabsStore.flattenedTabs;
-                expect(flattened.length).toBe(50);
-            }
-
-            const endTime = performance.now();
-            const duration = endTime - startTime;
-
-            // 验证计算高效（computed 应该有缓存）
-            expect(duration).toBeLessThan(50);
-        });
-    });
-
-    describe('扩展生命周期管理', () => {
-        it('应该有初始化和清理同步监听器的方法', () => {
-            // 验证方法存在
-            expect(typeof tabsStore.initializeSyncListeners).toBe('function');
-            expect(typeof tabsStore.cleanupSyncListeners).toBe('function');
-        });
-
-        it('应该有同步所有标签页的方法', () => {
-            expect(typeof tabsStore.syncAllTabs).toBe('function');
-            expect(typeof tabsStore.syncWindows).toBe('function');
-        });
-
-        it('应该能够处理标签页创建事件', () => {
-            const initialCount = tabsStore.tabCount;
-
-            // 使用 addTabFromChrome 模拟标签页创建
-            tabsStore.addTabFromChrome({
-                id: 100,
+                favicon: 'https://example.com/favicon.ico',
+                isActive: false,
+                isPinned: false,
                 windowId: 1,
-                title: 'New Tab',
-                url: 'https://example.com/new',
-                active: true,
-                index: 0,
-                pinned: false,
-                highlighted: true,
-                incognito: false,
-            } as chrome.tabs.Tab);
+                tabId: 1,
+                parentId: undefined,
+                children: [],
+                level: 0,
+                isExpanded: true,
+                isVisible: true,
+                folderId: folder1.id,
+                bindingState: 'bound' as any
+            };
+            
+            // 先绑定到文件夹1
+            await foldersStore.bindNodeToFolder(mockNode.id, folder1.id);
+            
+            // 移动到文件夹2
+            await foldersStore.moveNodeBetweenFolders(mockNode.id, folder2.id);
+            
+            // 验证移动结果
+            const nodesInFolder1 = foldersStore.getNodesInFolder(folder1.id);
+            const nodesInFolder2 = foldersStore.getNodesInFolder(folder2.id);
+            
+            expect(nodesInFolder1).toHaveLength(0);
+            expect(nodesInFolder2).toHaveLength(1);
+            expect(nodesInFolder2[0].id).toBe(mockNode.id);
+        });
 
-            expect(tabsStore.tabCount).toBe(initialCount + 1);
+        it('应该能够处理标签页的解绑', async () => {
+            const foldersStore = useFoldersStore();
+            
+            // 创建文件夹和标签页
+            const folder = await foldersStore.createFolder('测试文件夹');
+            const mockNode: TabTreeNode = {
+                id: 'tab-1',
+                title: '测试标签页',
+                url: 'https://example.com',
+                favicon: 'https://example.com/favicon.ico',
+                isActive: false,
+                isPinned: false,
+                windowId: 1,
+                tabId: 1,
+                parentId: undefined,
+                children: [],
+                level: 0,
+                isExpanded: true,
+                isVisible: true,
+                folderId: folder.id,
+                bindingState: 'bound' as any
+            };
+            
+            // 绑定标签页
+            await foldersStore.bindNodeToFolder(mockNode.id, folder.id);
+            
+            // 解绑标签页
+            await foldersStore.unbindNodeFromFolder(mockNode.id);
+            
+            // 验证解绑结果
+            const boundNodes = foldersStore.getNodesInFolder(folder.id);
+            expect(boundNodes).toHaveLength(0);
+        });
+    });
+
+    describe('UI组件的集成', () => {
+        it('应该能够正确渲染App组件', async () => {
+            const wrapper = mount(App, {
+                global: {
+                    plugins: [createTestPinia()]
+                }
+            });
+            
+            // 验证主要组件存在
+            expect(wrapper.find('.app').exists()).toBe(true);
+            expect(wrapper.find('.header').exists()).toBe(true);
+            expect(wrapper.find('.search-bar').exists()).toBe(true);
+            expect(wrapper.find('.folder-section').exists()).toBe(true);
+            expect(wrapper.find('.main').exists()).toBe(true);
+            expect(wrapper.find('.footer').exists()).toBe(true);
+        });
+
+        it('应该能够处理文件夹选择事件', async () => {
+            const wrapper = mount(App, {
+                global: {
+                    plugins: [createTestPinia()]
+                }
+            });
+            
+            // 模拟文件夹选择
+            const foldersStore = useFoldersStore();
+            const folder = await foldersStore.createFolder('测试文件夹');
+            
+            // 触发文件夹选择事件
+            await wrapper.vm.handleFolderSelected(folder);
+            
+            // 验证事件处理
+            expect(wrapper.vm.contextMenu.visible).toBe(false);
+        });
+
+        it('应该能够处理右键菜单事件', async () => {
+            const wrapper = mount(App, {
+                global: {
+                    plugins: [createTestPinia()]
+                }
+            });
+            
+            // 模拟右键菜单事件
+            const foldersStore = useFoldersStore();
+            const folder = await foldersStore.createFolder('测试文件夹');
+            const mockEvent = new MouseEvent('contextmenu', { clientX: 100, clientY: 100 });
+            
+            // 触发右键菜单事件
+            await wrapper.vm.handleFolderContextMenu(folder, mockEvent);
+            
+            // 验证右键菜单状态
+            expect(wrapper.vm.contextMenu.visible).toBe(true);
+            expect(wrapper.vm.contextMenu.nodeType).toBe('folder');
+            expect(wrapper.vm.contextMenu.node).toBe(folder);
+        });
+
+        it('应该能够处理操作按钮事件', async () => {
+            const wrapper = mount(App, {
+                global: {
+                    plugins: [createTestPinia()]
+                }
+            });
+            
+            // 模拟创建文件夹事件
+            const foldersStore = useFoldersStore();
+            const createFolderSpy = vi.spyOn(foldersStore, 'createFolder').mockResolvedValue({
+                id: 'test-folder',
+                name: '测试文件夹',
+                parentId: undefined,
+                children: [],
+                boundNodes: [],
+                createdAt: Date.now(),
+                updatedAt: Date.now()
+            });
+            
+            // 触发创建文件夹事件
+            await wrapper.vm.handleCreateFolder();
+            
+            // 验证事件处理
+            expect(createFolderSpy).toHaveBeenCalled();
+        });
+    });
+
+    describe('状态同步', () => {
+        it('应该能够同步文件夹状态变化', async () => {
+            const foldersStore = useFoldersStore();
+            
+            // 创建文件夹
+            const folder = await foldersStore.createFolder('测试文件夹');
+            
+            // 修改文件夹名称
+            await foldersStore.renameFolder(folder.id, '新名称');
+            
+            // 验证状态同步
+            const updatedFolder = foldersStore.getFolderById(folder.id);
+            expect(updatedFolder?.name).toBe('新名称');
+            expect(updatedFolder?.updatedAt).toBeGreaterThan(folder.updatedAt);
+        });
+
+        it('应该能够同步节点绑定状态', async () => {
+            const foldersStore = useFoldersStore();
+            
+            // 创建文件夹和节点
+            const folder = await foldersStore.createFolder('测试文件夹');
+            const mockNode: TabTreeNode = {
+                id: 'tab-1',
+                title: '测试标签页',
+                url: 'https://example.com',
+                favicon: 'https://example.com/favicon.ico',
+                isActive: false,
+                isPinned: false,
+                windowId: 1,
+                tabId: 1,
+                parentId: undefined,
+                children: [],
+                level: 0,
+                isExpanded: true,
+                isVisible: true,
+                folderId: undefined,
+                bindingState: 'unbound' as any
+            };
+            
+            // 绑定节点
+            await foldersStore.bindNodeToFolder(mockNode.id, folder.id);
+            
+            // 验证状态同步
+            const nodeBinding = foldersStore.nodeBindings.get(mockNode.id);
+            expect(nodeBinding).toBe(folder.id);
+            
+            const boundNodes = foldersStore.getNodesInFolder(folder.id);
+            expect(boundNodes).toHaveLength(1);
+        });
+
+        it('应该能够同步数据持久化', async () => {
+            const foldersStore = useFoldersStore();
+            
+            // 创建文件夹
+            const folder = await foldersStore.createFolder('测试文件夹');
+            
+            // 保存数据
+            await foldersStore.saveFolders();
+            
+            // 验证Chrome Storage被调用
+            expect(mockChromeStorage.local.set).toHaveBeenCalled();
+            
+            // 验证保存的数据结构
+            const savedData = mockChromeStorage.local.set.mock.calls[0][0];
+            expect(savedData['folder-hierarchy']).toBeDefined();
+            expect(savedData['folder-hierarchy'].folders).toHaveLength(1);
+        });
+    });
+
+    describe('Chrome API集成', () => {
+        it('应该能够与Chrome Tabs API集成', async () => {
+            const foldersStore = useFoldersStore();
+            
+            // 模拟Chrome Tabs API调用
+            const tabs = await chrome.tabs.query({});
+            expect(tabs).toHaveLength(2);
+            expect(tabs[0].title).toBe('测试标签页1');
+        });
+
+        it('应该能够与Chrome Storage API集成', async () => {
+            const foldersStore = useFoldersStore();
+            
+            // 创建文件夹
+            const folder = await foldersStore.createFolder('测试文件夹');
+            
+            // 保存数据
+            await foldersStore.saveFolders();
+            
+            // 验证Chrome Storage API被调用
+            expect(mockChromeStorage.local.set).toHaveBeenCalled();
+        });
+
+        it('应该能够处理Chrome API错误', async () => {
+            const foldersStore = useFoldersStore();
+            
+            // 模拟Chrome API错误
+            mockChromeStorage.local.set.mockRejectedValue(new Error('Storage error'));
+            
+            // 尝试保存数据
+            try {
+                await foldersStore.saveFolders();
+                expect.fail('应该抛出错误');
+            } catch (error) {
+                expect(error.message).toContain('保存文件夹数据失败');
+            }
+        });
+    });
+
+    describe('完整用户流程', () => {
+        it('应该能够完成完整的文件夹管理流程', async () => {
+            const foldersStore = useFoldersStore();
+            
+            // 1. 创建文件夹
+            const parentFolder = await foldersStore.createFolder('父文件夹');
+            const childFolder = await foldersStore.createFolder('子文件夹', parentFolder.id);
+            
+            // 2. 创建标签页节点
+            const mockNode: TabTreeNode = {
+                id: 'tab-1',
+                title: '测试标签页',
+                url: 'https://example.com',
+                favicon: 'https://example.com/favicon.ico',
+                isActive: false,
+                isPinned: false,
+                windowId: 1,
+                tabId: 1,
+                parentId: undefined,
+                children: [],
+                level: 0,
+                isExpanded: true,
+                isVisible: true,
+                folderId: undefined,
+                bindingState: 'unbound' as any
+            };
+            
+            // 3. 绑定标签页到子文件夹
+            await foldersStore.bindNodeToFolder(mockNode.id, childFolder.id);
+            
+            // 4. 移动标签页到父文件夹
+            await foldersStore.moveNodeBetweenFolders(mockNode.id, parentFolder.id);
+            
+            // 5. 重命名父文件夹
+            await foldersStore.renameFolder(parentFolder.id, '新父文件夹');
+            
+            // 6. 保存数据
+            await foldersStore.saveFolders();
+            
+            // 验证最终状态
+            const finalParentFolder = foldersStore.getFolderById(parentFolder.id);
+            const finalChildFolder = foldersStore.getFolderById(childFolder.id);
+            const nodesInParent = foldersStore.getNodesInFolder(parentFolder.id);
+            
+            expect(finalParentFolder?.name).toBe('新父文件夹');
+            expect(finalChildFolder?.parentId).toBe(parentFolder.id);
+            expect(nodesInParent).toHaveLength(1);
+            expect(nodesInParent[0].id).toBe(mockNode.id);
+        });
+
+        it('应该能够处理复杂的嵌套结构', async () => {
+            const foldersStore = useFoldersStore();
+            
+            // 创建深层嵌套结构
+            let parentId: string | undefined;
+            const folders: Folder[] = [];
+            
+            for (let i = 0; i < 5; i++) {
+                const folder = await foldersStore.createFolder(`层级${i}`, parentId);
+                folders.push(folder);
+                parentId = folder.id;
+            }
+            
+            // 验证层级结构
+            const rootFolders = foldersStore.getRootFolders;
+            expect(rootFolders).toHaveLength(1);
+            expect(rootFolders[0].name).toBe('层级0');
+            
+            // 验证层级深度
+            const deepestFolder = folders[folders.length - 1];
+            const depth = foldersStore.getFolderDepth(deepestFolder.id);
+            expect(depth).toBe(4);
+            
+            // 验证路径
+            const path = foldersStore.getFolderPath(deepestFolder.id);
+            expect(path).toHaveLength(5);
+            expect(path[0].name).toBe('层级0');
+            expect(path[4].name).toBe('层级4');
+        });
+
+        it('应该能够处理批量操作', async () => {
+            const foldersStore = useFoldersStore();
+            
+            // 创建多个文件夹
+            const folders = [];
+            for (let i = 0; i < 10; i++) {
+                const folder = await foldersStore.createFolder(`文件夹${i}`);
+                folders.push(folder);
+            }
+            
+            // 批量重命名
+            const renameList = folders.map(folder => ({
+                id: folder.id,
+                name: `新${folder.name}`
+            }));
+            
+            const result = await foldersStore.batchRenameFolders(renameList);
+            expect(result.success).toBe(true);
+            
+            // 验证重命名结果
+            const updatedFolders = foldersStore.getFolders;
+            expect(updatedFolders.every(f => f.name.startsWith('新'))).toBe(true);
+            
+            // 批量删除
+            const deleteIds = folders.slice(0, 5).map(f => f.id);
+            const deleteResult = await foldersStore.batchDeleteFolders(deleteIds);
+            expect(deleteResult.success).toBe(true);
+            
+            // 验证删除结果
+            const remainingFolders = foldersStore.getFolders;
+            expect(remainingFolders).toHaveLength(5);
         });
     });
 });

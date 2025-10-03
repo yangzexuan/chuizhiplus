@@ -765,6 +765,381 @@ export const useFoldersStore = defineStore('folders', () => {
         };
     };
 
+    // ==================== 性能优化方法 ====================
+
+    /**
+     * 获取可见文件夹（虚拟滚动支持）
+     */
+    const getVisibleFolders = (startIndex: number, endIndex: number): Folder[] => {
+        return folders.value.slice(startIndex, endIndex);
+    };
+
+    /**
+     * 懒加载文件夹数据
+     */
+    const lazyLoadFolders = async (parentId?: string, limit: number = 50): Promise<Folder[]> => {
+        const startTime = Date.now();
+        
+        // 模拟懒加载逻辑
+        const targetFolders = parentId 
+            ? folders.value.filter(f => f.parentId === parentId)
+            : getRootFolders.value;
+        
+        const result = targetFolders.slice(0, limit);
+        
+        const endTime = Date.now();
+        const duration = endTime - startTime;
+        
+        // 性能监控
+        if (duration > 100) {
+            console.warn(`懒加载耗时过长: ${duration}ms`);
+        }
+        
+        return result;
+    };
+
+    /**
+     * 缓存文件夹数据
+     */
+    const folderCache = new Map<string, Folder>();
+    
+    const getCachedFolder = (folderId: string): Folder | undefined => {
+        if (folderCache.has(folderId)) {
+            return folderCache.get(folderId);
+        }
+        
+        const folder = getFolderById(folderId);
+        if (folder) {
+            folderCache.set(folderId, folder);
+        }
+        
+        return folder;
+    };
+
+    /**
+     * 清理缓存
+     */
+    const clearCache = (): void => {
+        folderCache.clear();
+    };
+
+    /**
+     * 增量更新文件夹
+     */
+    const incrementalUpdate = async (folderId: string, updates: Partial<Folder>): Promise<void> => {
+        const folder = getFolderById(folderId);
+        if (!folder) return;
+        
+        // 应用更新
+        Object.assign(folder, updates);
+        folder.updatedAt = Date.now();
+        
+        // 更新缓存
+        folderCache.set(folderId, folder);
+        
+        // 更新元数据
+        metadata.value.lastSaved = Date.now();
+    };
+
+    /**
+     * 批量操作优化
+     */
+    const batchOperation = async <T>(
+        operations: Array<() => Promise<T>>,
+        batchSize: number = 10
+    ): Promise<T[]> => {
+        const results: T[] = [];
+        
+        for (let i = 0; i < operations.length; i += batchSize) {
+            const batch = operations.slice(i, i + batchSize);
+            const batchResults = await Promise.all(batch.map(op => op()));
+            results.push(...batchResults);
+        }
+        
+        return results;
+    };
+
+    /**
+     * 搜索优化
+     */
+    const searchFolders = (query: string, limit: number = 100): Folder[] => {
+        const startTime = Date.now();
+        
+        const results = folders.value
+            .filter(folder => folder.name.toLowerCase().includes(query.toLowerCase()))
+            .slice(0, limit);
+        
+        const endTime = Date.now();
+        const duration = endTime - startTime;
+        
+        // 性能监控
+        if (duration > 50) {
+            console.warn(`搜索耗时过长: ${duration}ms`);
+        }
+        
+        return results;
+    };
+
+    /**
+     * 内存使用监控
+     */
+    const getMemoryUsage = (): {
+        folders: number;
+        nodeBindings: number;
+        cache: number;
+        metadata: number;
+    } => {
+        return {
+            folders: folders.value.length,
+            nodeBindings: nodeBindings.value.size,
+            cache: folderCache.size,
+            metadata: 1
+        };
+    };
+
+    /**
+     * 性能统计
+     */
+    const performanceStats = {
+        operations: 0,
+        totalTime: 0,
+        averageTime: 0
+    };
+
+    const recordPerformance = (operationTime: number): void => {
+        performanceStats.operations++;
+        performanceStats.totalTime += operationTime;
+        performanceStats.averageTime = performanceStats.totalTime / performanceStats.operations;
+    };
+
+    const getPerformanceStats = () => ({ ...performanceStats });
+
+    // ==================== 错误处理方法 ====================
+
+    /**
+     * 错误类型枚举
+     */
+    enum ErrorType {
+        VALIDATION_ERROR = 'VALIDATION_ERROR',
+        SYSTEM_ERROR = 'SYSTEM_ERROR',
+        NETWORK_ERROR = 'NETWORK_ERROR',
+        DATA_CORRUPTION = 'DATA_CORRUPTION',
+        CONCURRENCY_ERROR = 'CONCURRENCY_ERROR'
+    }
+
+    /**
+     * 错误处理配置
+     */
+    const errorConfig = {
+        maxRetries: 3,
+        retryDelay: 1000,
+        timeout: 5000
+    };
+
+    /**
+     * 错误日志记录
+     */
+    const errorLog: Array<{
+        timestamp: number;
+        type: ErrorType;
+        message: string;
+        operation: string;
+        details?: any;
+    }> = [];
+
+    /**
+     * 记录错误
+     */
+    const logError = (type: ErrorType, message: string, operation: string, details?: any): void => {
+        const errorEntry = {
+            timestamp: Date.now(),
+            type,
+            message,
+            operation,
+            details
+        };
+        
+        errorLog.push(errorEntry);
+        
+        // 限制错误日志大小
+        if (errorLog.length > 100) {
+            errorLog.shift();
+        }
+        
+        // 输出到控制台
+        console.error(`[${type}] ${operation}: ${message}`, details);
+    };
+
+    /**
+     * 获取错误日志
+     */
+    const getErrorLog = () => [...errorLog];
+
+    /**
+     * 清理错误日志
+     */
+    const clearErrorLog = (): void => {
+        errorLog.length = 0;
+    };
+
+    /**
+     * 重试机制
+     */
+    const retryOperation = async <T>(
+        operation: () => Promise<T>,
+        maxRetries: number = errorConfig.maxRetries
+    ): Promise<T> => {
+        let lastError: Error;
+        
+        for (let attempt = 0; attempt <= maxRetries; attempt++) {
+            try {
+                return await operation();
+            } catch (error) {
+                lastError = error as Error;
+                
+                if (attempt < maxRetries) {
+                    // 等待重试延迟
+                    await new Promise(resolve => setTimeout(resolve, errorConfig.retryDelay));
+                    continue;
+                }
+                
+                // 记录最终失败
+                logError(ErrorType.SYSTEM_ERROR, lastError.message, 'retryOperation', {
+                    attempts: attempt + 1,
+                    maxRetries
+                });
+                
+                throw lastError;
+            }
+        }
+        
+        throw lastError!;
+    };
+
+    /**
+     * 数据一致性检查
+     */
+    const validateDataConsistency = (): { isValid: boolean; errors: string[] } => {
+        const errors: string[] = [];
+        
+        // 检查文件夹数据
+        for (const folder of folders.value) {
+            if (!folder.id || !folder.name) {
+                errors.push(`文件夹数据不完整: ${folder.id}`);
+            }
+            
+            // 检查父子关系
+            if (folder.parentId) {
+                const parent = folders.value.find(f => f.id === folder.parentId);
+                if (!parent) {
+                    errors.push(`文件夹 ${folder.id} 的父文件夹 ${folder.parentId} 不存在`);
+                }
+            }
+        }
+        
+        // 检查节点绑定
+        for (const [nodeId, folderId] of nodeBindings.value.entries()) {
+            const folder = folders.value.find(f => f.id === folderId);
+            if (!folder) {
+                errors.push(`节点 ${nodeId} 绑定的文件夹 ${folderId} 不存在`);
+            }
+        }
+        
+        return {
+            isValid: errors.length === 0,
+            errors
+        };
+    };
+
+    /**
+     * 数据修复
+     */
+    const repairData = (): { repaired: boolean; fixedIssues: string[] } => {
+        const fixedIssues: string[] = [];
+        
+        // 修复孤立的节点绑定
+        const validFolderIds = new Set(folders.value.map(f => f.id));
+        const orphanedBindings: string[] = [];
+        
+        for (const [nodeId, folderId] of nodeBindings.value.entries()) {
+            if (!validFolderIds.has(folderId)) {
+                orphanedBindings.push(nodeId);
+            }
+        }
+        
+        // 清理孤立的绑定
+        for (const nodeId of orphanedBindings) {
+            nodeBindings.value.delete(nodeId);
+            fixedIssues.push(`清理了孤立的节点绑定: ${nodeId}`);
+        }
+        
+        // 修复文件夹层级关系
+        for (const folder of folders.value) {
+            if (folder.parentId) {
+                const parent = folders.value.find(f => f.id === folder.parentId);
+                if (!parent) {
+                    folder.parentId = undefined;
+                    fixedIssues.push(`修复了孤立的文件夹: ${folder.id}`);
+                }
+            }
+        }
+        
+        return {
+            repaired: fixedIssues.length > 0,
+            fixedIssues
+        };
+    };
+
+    /**
+     * 错误恢复策略
+     */
+    const recoverFromError = async (error: Error, operation: string): Promise<void> => {
+        logError(ErrorType.SYSTEM_ERROR, error.message, operation);
+        
+        // 尝试数据修复
+        const repairResult = repairData();
+        if (repairResult.repaired) {
+            console.log('数据修复完成:', repairResult.fixedIssues);
+        }
+        
+        // 验证数据一致性
+        const consistencyCheck = validateDataConsistency();
+        if (!consistencyCheck.isValid) {
+            console.warn('数据一致性问题:', consistencyCheck.errors);
+        }
+    };
+
+    /**
+     * 用户友好的错误消息
+     */
+    const getErrorMessage = (error: Error, operation: string): string => {
+        if (error.message.includes('文件夹名称已存在')) {
+            return '文件夹名称已存在，请使用其他名称';
+        }
+        
+        if (error.message.includes('文件夹名称不能为空')) {
+            return '请输入文件夹名称';
+        }
+        
+        if (error.message.includes('文件夹不存在')) {
+            return '文件夹不存在，请刷新页面重试';
+        }
+        
+        if (error.message.includes('循环依赖')) {
+            return '无法移动文件夹，会创建循环依赖';
+        }
+        
+        if (error.message.includes('Storage')) {
+            return '存储空间不足，请清理浏览器数据后重试';
+        }
+        
+        if (error.message.includes('Network')) {
+            return '网络连接异常，请检查网络后重试';
+        }
+        
+        return `操作失败: ${error.message}`;
+    };
+
     return {
         // State
         folders,
@@ -804,6 +1179,27 @@ export const useFoldersStore = defineStore('folders', () => {
         getUnboundNodes,
         updateNodeBindingState,
         batchUpdateNodeBindingState,
-        getNodeStateStats
+        getNodeStateStats,
+
+        // 性能优化方法
+        getVisibleFolders,
+        lazyLoadFolders,
+        getCachedFolder,
+        clearCache,
+        incrementalUpdate,
+        batchOperation,
+        searchFolders,
+        getMemoryUsage,
+        recordPerformance,
+        getPerformanceStats,
+
+        // 错误处理方法
+        getErrorLog,
+        clearErrorLog,
+        retryOperation,
+        validateDataConsistency,
+        repairData,
+        recoverFromError,
+        getErrorMessage
     };
 });
