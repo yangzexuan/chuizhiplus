@@ -14,7 +14,7 @@
   - 创建FolderHierarchy接口，管理文件夹层级结构
   - _Requirements: REQ-DATA-001, REQ-DATA-002_
 
-- [ ] 1.2 定义右键菜单相关类型
+- [x] 1.2 定义右键菜单相关类型
   - 创建ContextMenuAction枚举，定义所有菜单操作
   - 定义ContextMenuProps接口，管理菜单显示状态
   - 创建NodeState枚举，区分绑定态和游离态
