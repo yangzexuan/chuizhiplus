@@ -124,8 +124,11 @@ npm run lint
 # 类型检查
 npm run type-check
 
-# 运行测试
-npm run test
+# 运行测试（自动停止模式）
+npm run test -- --run
+
+# 运行特定测试文件（自动停止模式）
+npm test -- folder-types.test.ts --run
 
 # 测试UI界面
 npm run test:ui
@@ -184,6 +187,8 @@ chrome://extensions/
 - **用户体验测试**：拖拽、搜索、折叠等交互功能测试
 - **性能测试**：大量标签页场景下的性能测试
 - **测试覆盖**：100%测试通过率，包含24个测试文件
+- **TDD开发**：采用Kent Beck的测试驱动开发方法论（RED → GREEN → REFACTOR）
+- **自动停止模式**：使用`--run`参数避免测试脚本需要手动停止
 
 ## 构建和部署
 

@@ -7,7 +7,7 @@
 ## 实施任务
 
 - [ ] 1. 扩展数据模型和类型定义
-- [ ] 1.1 定义文件夹相关类型
+- [x] 1.1 定义文件夹相关类型
   - 创建Folder接口，包含id、name、parentId、children等字段
   - 定义NodeBinding接口，管理节点与文件夹的绑定关系
   - 扩展TabTreeNode类型，添加folderId和bindingState字段
