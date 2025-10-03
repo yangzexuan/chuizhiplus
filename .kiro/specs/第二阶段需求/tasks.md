@@ -29,7 +29,7 @@
   - _Requirements: REQ-FOLDER-002, REQ-COMPAT-002_
 
 - [ ] 2. 实现文件夹状态管理
-- [ ] 2.1 创建FoldersStore
+- [x] 2.1 创建FoldersStore
   - 实现文件夹CRUD操作（创建、读取、更新、删除）
   - 实现文件夹层级关系管理
   - 实现文件夹与节点的绑定/解绑操作
