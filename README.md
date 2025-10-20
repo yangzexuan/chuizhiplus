@@ -25,32 +25,79 @@ Chrome 浏览器树状标签管理器 - 以树状结构展示和管理标签页�
 
 ## 🚀 快速开始
 
-### 方式一：直接加载开发版本（最简单）
+### 方式一：使用 Makefile（推荐）
 
-#### 1. 构建开发版本
+#### 1. 项目初始化
 
 ```bash
-cd /Users/yangzexuan/project/other/mywokr/chuizhiplus
+# 克隆项目
+git clone <repository-url>
+cd chrome-tree-tab-manager
 
-# 运行开发构建脚本
-./build-dev.sh
+# 安装依赖
+make install
+# 或者
+make setup
 ```
 
-#### 2. 在 Chrome 中加载扩展
+#### 2. 构建扩展
 
+```bash
+# 开发构建（用于测试）
+make dev
+
+# 生产构建（用于发布）
+make build
+
+# 查看所有可用命令
+make help
+```
+
+#### 3. 在 Chrome 中加载扩展
+
+```bash
+# 查看Chrome加载指南
+make chrome-guide
+```
+
+**手动加载步骤：**
 1. 打开 Chrome 浏览器
 2. 在地址栏输入：`chrome://extensions/`
 3. 打开右上角的 **「开发者模式」** 开关
 4. 点击 **「加载已解压的扩展程序」**
-5. 选择目录：`/Users/yangzexuan/project/other/mywokr/chuizhiplus/dist-dev`
+5. 选择目录：
+   - 开发版本：`dist-dev/`
+   - 生产版本：`dist-prod/`
 
-#### 3. 使用扩展
+#### 4. 使用扩展
 
 1. 点击 Chrome 工具栏中的扩展图标
 2. 侧边面板会显示当前所有标签页
 3. 点击标签页项可以激活对应的标签页
 
-### 方式二：开发模式（用于调试）
+### 方式二：使用构建脚本
+
+#### 开发构建
+
+```bash
+# 使用统一构建脚本
+./build.sh dev
+
+# 或者使用简化脚本
+./build-simple.sh
+```
+
+#### 生产构建
+
+```bash
+# 生产构建
+./build.sh prod
+
+# 或者使用生产脚本
+./build-prod.sh
+```
+
+### 方式三：开发模式（用于调试）
 
 ```bash
 # 安装依赖
@@ -64,6 +111,46 @@ npm test
 
 # 查看测试 UI
 npm run test:ui
+```
+
+## 🔧 构建系统
+
+### Makefile 命令
+
+| 命令 | 描述 | 用途 |
+|------|------|------|
+| `make help` | 显示帮助信息 | 查看所有可用命令 |
+| `make install` | 安装依赖 | 项目初始化 |
+| `make dev` | 开发构建 | 快速测试 |
+| `make build` | 生产构建 | 正式发布 |
+| `make clean` | 清理构建目录 | 清理缓存 |
+| `make test` | 运行测试 | 质量检查 |
+| `make verify-dev` | 验证开发构建 | 确保构建正确 |
+| `make verify-prod` | 验证生产构建 | 确保发布质量 |
+| `make package-prod` | 打包生产版本 | 生成发布包 |
+| `make status` | 显示构建状态 | 查看构建信息 |
+| `make chrome-guide` | Chrome加载指南 | 加载扩展帮助 |
+
+### 构建流程
+
+#### 开发构建流程
+```bash
+make dev          # 开发构建
+make verify-dev    # 验证构建
+make chrome-guide  # 查看加载指南
+```
+
+#### 生产构建流程
+```bash
+make build         # 生产构建
+make verify-prod   # 验证构建
+make package-prod  # 打包发布
+```
+
+#### 完整发布流程
+```bash
+make release       # 一键发布准备
+# 包含：清理 → 构建 → 验证 → 打包
 ```
 
 ## 📊 项目状态

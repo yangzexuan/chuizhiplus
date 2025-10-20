@@ -1,0 +1,89 @@
+---
+globs: src/**/*,dist-dev/**/*
+description: "Chrome 扩展开发规则和构建流程"
+---
+
+# Chrome 扩展开发规则
+
+## 🏗️ 项目架构
+
+### 源码结构 (`src/`)
+```
+src/
+├── manifest.json          # 扩展清单文件
+├── background/            # 后台脚本
+│   └── service-worker.ts
+├── sidepanel/             # 侧边栏页面
+│   ├── index.html
+│   ├── main.ts
+│   └── App.vue
+├── components/            # Vue 组件
+├── stores/               # Pinia 状态管理
+└── types/                # TypeScript 类型定义
+```
+
+### 构建产物结构 (`dist-dev/`)
+```
+dist-dev/
+├── manifest.json          # 编译后的清单文件
+├── background/            # 编译后的后台脚本
+│   └── service-worker.js
+├── sidepanel/             # 侧边栏页面
+├── components/            # Vue 组件
+├── stores/               # 状态管理
+├── types/                # 类型定义
+└── assets/icons/          # 图标资源
+```
+
+## 🔧 开发流程
+
+### 1. 源码开发
+- 在 `src/` 目录下进行所有开发工作
+- 使用 TypeScript 和 Vue 3 开发
+- 遵循 [技术文档](mdc:.kiro/steering/tech.md) 中的架构规范
+
+### 2. 构建和测试
+```bash
+# 运行构建脚本
+./build-simple.sh
+
+# 在 Chrome 中加载扩展
+# 1. 打开 chrome://extensions/
+# 2. 开启开发者模式
+# 3. 加载 dist-dev/ 目录
+```
+
+### 3. 迭代开发
+- 修改 `src/` 中的源码
+- 重新运行构建脚本
+- 在 Chrome 中重新加载扩展
+
+## 🚫 重要限制
+
+### 禁止直接修改 dist-dev/
+- `dist-dev/` 是构建产物，不应直接编辑
+- 所有修改都应在 `src/` 目录下进行
+- 使用构建脚本重新生成 `dist-dev/`
+
+### 构建脚本职责
+- 清理旧的构建产物
+- 复制源文件到目标目录
+- 编译 TypeScript 文件
+- 调整文件路径引用
+- 生成必要的资源文件
+
+## 📋 开发检查清单
+
+### 修改源码后
+- [ ] 运行相应的构建脚本
+- [ ] 检查构建是否成功
+- [ ] 在 Chrome 中重新加载扩展
+- [ ] 测试功能是否正常
+
+## 🎯 最佳实践
+
+1. **始终在 `src/` 中开发**，不要直接修改 `dist-dev/`
+2. **使用构建脚本**重新生成构建产物
+3. **检查构建日志**，确保没有编译错误
+4. **在 Chrome 中测试**，确保扩展正常工作
+5. **遵循技术文档**中的架构和开发规范

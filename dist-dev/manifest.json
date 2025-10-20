@@ -4,6 +4,7 @@
     "version": "0.1.0",
     "description": "以树状结构展示和管理Chrome标签页，支持折叠/展开、拖拽重组、智能关闭等高级功能",
     "permissions": [
+        "activeTab",
         "tabs",
         "storage",
         "sidePanel",
@@ -13,7 +14,7 @@
         "<all_urls>"
     ],
     "background": {
-        "service_worker": "background/service-worker.js",
+        "service_worker": "service-worker.js",
         "type": "module"
     },
     "side_panel": {

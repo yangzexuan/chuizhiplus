@@ -13,6 +13,18 @@ console.log('Service Worker 正在初始化...');
 chrome.runtime.onInstalled.addListener(() => {
     console.log('Chrome树状标签管理器已安装');
 });
+// 处理扩展图标点击事件
+chrome.action.onClicked.addListener(async (tab) => {
+    console.log('扩展图标被点击，打开侧边栏');
+    try {
+        // 打开侧边栏
+        await chrome.sidePanel.open({ windowId: tab.windowId });
+        console.log('侧边栏已打开');
+    }
+    catch (error) {
+        console.error('打开侧边栏失败:', error);
+    }
+});
 // 标签页事件监听
 chrome.tabs.onCreated.addListener((tab) => {
     console.log('标签页创建:', tab.id);

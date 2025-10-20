@@ -12,6 +12,7 @@ import { ref, computed } from 'vue';
 import type { TabTreeNode, FlattenedNode, DragSnapshot, OperationResult, CloseSnapshot, UndoNotification, WindowInfo, SearchResult, SearchMatch } from '@/types';
 import { useUIStore } from './ui';
 import { useConfigStore } from './config';
+import { useParentChildPersistenceStore } from './parent-child-persistence';
 
 export const useTabsStore = defineStore('tabs', () => {
     // ==================== State ====================
@@ -254,6 +255,12 @@ export const useTabsStore = defineStore('tabs', () => {
             return;
         }
 
+        // 清理持久化存储中的父子关系
+        if (node.tabId !== undefined) {
+            const persistenceStore = useParentChildPersistenceStore();
+            persistenceStore.removeParentChild(node.tabId);
+        }
+
         // 保存子节点
         const children = [...node.children];
 
@@ -462,8 +469,12 @@ export const useTabsStore = defineStore('tabs', () => {
         let depth = 0;
         let siblingIndex = 0;
 
-        if (tab.openerTabId !== undefined) {
-            const parentNode = findNodeByTabId(tab.openerTabId);
+        // 使用持久化机制获取父节点ID
+        const persistenceStore = useParentChildPersistenceStore();
+        const parentTabId = persistenceStore.getParentId(tab.id, tab.openerTabId);
+
+        if (parentTabId !== undefined) {
+            const parentNode = findNodeByTabId(parentTabId);
             if (parentNode) {
                 parentNodeId = parentNode.id;
                 depth = parentNode.depth + 1;
@@ -588,6 +599,10 @@ export const useTabsStore = defineStore('tabs', () => {
 
         // 更新所有子孙节点的depth
         updateDescendantsDepth(childNode);
+
+        // 保存到持久化存储
+        const persistenceStore = useParentChildPersistenceStore();
+        persistenceStore.setParentChild(tabId, parentTabId);
     }
 
     /**
@@ -699,12 +714,20 @@ export const useTabsStore = defineStore('tabs', () => {
             switch (message.type) {
                 case 'TAB_CREATED':
                     if (message.tab) {
+                        // 立即保存父子关系（在 openerTabId 消失之前）
+                        if (message.tab.openerTabId !== undefined) {
+                            const persistenceStore = useParentChildPersistenceStore();
+                            persistenceStore.saveParentChildImmediately(message.tab.id, message.tab.openerTabId);
+                        }
                         addTabFromChrome(message.tab);
                     }
                     break;
 
                 case 'TAB_REMOVED':
                     if (message.tabId !== undefined) {
+                        // 清理持久化存储中的父子关系
+                        const persistenceStore = useParentChildPersistenceStore();
+                        persistenceStore.removeParentChild(message.tabId);
                         removeTab(message.tabId);
                     }
                     break;
@@ -810,6 +833,10 @@ export const useTabsStore = defineStore('tabs', () => {
      */
     async function syncAllTabs(): Promise<void> {
         try {
+            // 初始化持久化存储
+            const persistenceStore = useParentChildPersistenceStore();
+            await persistenceStore.loadParentChildMap();
+
             // 直接调用 Chrome API 获取所有标签页
             const tabs = await chrome.tabs.query({});
             console.log('📊 同步标签页:', tabs.length, '个');
@@ -825,7 +852,8 @@ export const useTabsStore = defineStore('tabs', () => {
                     focused: window.focused,
                     type: window.type || 'normal',
                     incognito: window.incognito,
-                    state: window.state,
+                    alwaysOnTop: window.alwaysOnTop || false,
+                    state: window.state as WindowInfo['state'],
                     top: window.top,
                     left: window.left,
                     width: window.width,
@@ -1565,7 +1593,7 @@ export const useTabsStore = defineStore('tabs', () => {
                     // 创建新节点并添加到树中
                     const newNode: TabTreeNode = {
                         ...node,
-                        tabId: createdTab.id,
+                        tabId: createdTab.id!,
                         // 保持原有的 children，但它们需要在后续被重新创建
                     };
 

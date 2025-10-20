@@ -1,0 +1,55 @@
+---
+alwaysApply: true
+description: "保护 dist-dev 构建产物目录，禁止直接修改"
+---
+
+# dist-dev 目录保护规则
+
+## 🚫 禁止直接修改 dist-dev 文件夹
+
+`dist-dev/` 文件夹是**构建产物目录**，包含以下重要规则：
+
+### ❌ 禁止操作
+- **禁止直接编辑** `dist-dev/` 下的任何文件
+- **禁止手动创建** `dist-dev/` 下的文件
+- **禁止直接修改** `dist-dev/` 下的内容
+- **禁止删除** `dist-dev/` 下的文件（除非重新构建）
+
+### ✅ 正确操作方式
+所有对 `dist-dev/` 的修改必须通过以下方式：
+
+1. **修改源码**：在 `src/` 目录下修改源文件
+2. **运行构建脚本**：使用以下命令重新构建
+   ```bash
+   # 使用简化构建脚本
+   ./build-simple.sh
+   
+   # 或使用 Vue 构建脚本
+   ./build-vue-dev.sh
+   
+   # 或使用开发构建脚本
+   ./build-dev.sh
+   ```
+
+### 📁 构建产物结构
+`dist-dev/` 目录包含以下构建产物：
+- `manifest.json` - Chrome 扩展清单文件
+- `background/service-worker.js` - 编译后的后台脚本
+- `sidepanel/` - 侧边栏页面文件
+- `components/` - Vue 组件文件
+- `stores/` - Pinia 状态管理文件
+- `types/` - TypeScript 类型定义
+- `assets/icons/` - 图标资源文件
+
+
+### ⚠️ 重要提醒
+- `dist-dev/` 是**临时构建目录**，不应提交到版本控制
+- 所有功能开发都在 `src/` 目录下进行
+- 构建脚本会自动处理 TypeScript 编译、文件复制、路径调整等
+- 如果需要修改构建逻辑，请修改构建脚本，而不是直接修改 `dist-dev/`
+
+### 🎯 开发流程
+1. 在 `src/` 目录下开发功能
+2. 运行构建脚本生成 `dist-dev/`
+3. 在 Chrome 中加载 `dist-dev/` 进行测试
+4. 重复步骤 1-3 进行迭代开发

@@ -1,0 +1,74 @@
+---
+globs: build-*.sh,dist-dev/**
+description: "构建脚本和构建产物管理规则"
+---
+
+# 构建脚本和构建产物管理
+
+## 🔨 构建脚本使用规则
+
+### 可用的构建脚本
+- [build-simple.sh](mdc:build-simple.sh) - 简化构建，直接复制源文件
+- [build-vue-dev.sh](mdc:build-vue-dev.sh) - Vue 应用构建
+- [build-dev.sh](mdc:build-dev.sh) - 完整开发构建
+
+### 构建脚本职责
+1. **清理目录**：删除旧的 `dist-dev/` 目录
+2. **复制文件**：从 `src/` 复制源文件到 `dist-dev/`
+3. **编译代码**：使用 TypeScript 编译 `.ts` 文件
+4. **调整路径**：修改 manifest.json 中的路径引用
+5. **生成资源**：创建图标等资源文件
+
+### 🚫 dist-dev 目录规则
+
+#### 禁止直接操作
+```bash
+# ❌ 禁止直接编辑
+vim dist-dev/manifest.json
+echo "content" > dist-dev/sidepanel/index.html
+
+# ❌ 禁止直接创建文件
+touch dist-dev/new-file.js
+mkdir dist-dev/new-folder
+```
+
+#### 正确操作方式
+```bash
+# ✅ 修改源码
+vim src/manifest.json
+vim src/sidepanel/index.html
+
+# ✅ 运行构建脚本
+./build-simple.sh
+```
+
+### 📋 构建流程检查清单
+
+在修改 `dist-dev/` 内容之前，请确认：
+
+- [ ] 已修改 `src/` 目录下的源文件
+- [ ] 已运行相应的构建脚本
+- [ ] 构建脚本执行成功
+- [ ] 检查构建输出是否正确
+
+### 🔍 构建验证
+
+构建完成后，检查以下文件是否存在：
+- `dist-dev/manifest.json` - 扩展清单
+- `dist-dev/background/service-worker.js` - 后台脚本
+- `dist-dev/sidepanel/index.html` - 侧边栏页面
+- `dist-dev/assets/icons/` - 图标文件
+
+### ⚠️ 常见错误
+
+1. **直接修改 dist-dev 文件** - 重新构建后会被覆盖
+2. **忘记运行构建脚本** - 修改源码后需要重新构建
+3. **构建脚本执行失败** - 检查 TypeScript 编译错误
+4. **路径引用错误** - 检查 manifest.json 中的路径
+
+### 🎯 最佳实践
+
+1. **开发时**：始终在 `src/` 目录下工作
+2. **测试时**：使用构建脚本生成 `dist-dev/`
+3. **调试时**：检查构建脚本的输出日志
+4. **部署时**：确保构建脚本执行成功

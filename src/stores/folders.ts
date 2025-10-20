@@ -312,7 +312,7 @@ export const useFoldersStore = defineStore('folders', () => {
     const getNodesInFolder = (folderId: string): TabTreeNode[] => {
         const folder = getFolderById(folderId);
         if (!folder) return [];
-        
+
         // 为节点添加绑定状态信息
         return folder.boundNodes.map(node => ({
             ...node,
@@ -361,7 +361,7 @@ export const useFoldersStore = defineStore('folders', () => {
     const migrateData = async (data: any, fromVersion: string, toVersion: string): Promise<void> => {
         try {
             console.log(`开始数据迁移: ${fromVersion} -> ${toVersion}`);
-            
+
             // 根据版本执行不同的迁移策略
             if (fromVersion === '0.9.0') {
                 await migrateFromV0_9_0(data);
@@ -372,7 +372,7 @@ export const useFoldersStore = defineStore('folders', () => {
                 // 未知版本，尝试兼容性处理
                 await migrateFromUnknownVersion(data, fromVersion);
             }
-            
+
             console.log('数据迁移完成');
         } catch (error) {
             console.error('数据迁移失败:', error);
@@ -386,7 +386,7 @@ export const useFoldersStore = defineStore('folders', () => {
     const migrateFromV0_9_0 = async (data: any): Promise<void> => {
         // v0.9.0到v1.0.0的迁移逻辑
         // 主要是数据结构的调整和字段的标准化
-        
+
         if (data.folders && Array.isArray(data.folders)) {
             // 确保所有文件夹都有必要的字段
             data.folders = data.folders.map((folder: any) => ({
@@ -397,7 +397,7 @@ export const useFoldersStore = defineStore('folders', () => {
                 ut: folder.ut || Date.now()  // 确保updatedAt字段存在
             }));
         }
-        
+
         if (data.nodeBindings) {
             // 确保节点绑定数据格式正确
             if (typeof data.nodeBindings === 'object' && !Array.isArray(data.nodeBindings)) {
@@ -407,7 +407,7 @@ export const useFoldersStore = defineStore('folders', () => {
                 data.nodeBindings = {};
             }
         }
-        
+
         // 更新元数据
         if (typeof data === 'object' && data !== null) {
             data.metadata = {
@@ -423,7 +423,7 @@ export const useFoldersStore = defineStore('folders', () => {
      */
     const migrateFromUnknownVersion = async (data: any, fromVersion: string): Promise<void> => {
         console.log(`尝试兼容性处理: ${fromVersion}`);
-        
+
         // 尝试修复可能的数据问题
         if (data.folders && Array.isArray(data.folders)) {
             // 验证文件夹数据格式
@@ -431,7 +431,7 @@ export const useFoldersStore = defineStore('folders', () => {
                 return folder && folder.i && folder.n; // 确保有必要的字段
             });
         }
-        
+
         if (data.nodeBindings && typeof data.nodeBindings === 'object') {
             // 验证节点绑定数据格式
             const validBindings: Record<string, string> = {};
@@ -442,7 +442,7 @@ export const useFoldersStore = defineStore('folders', () => {
             }
             data.nodeBindings = validBindings;
         }
-        
+
         // 更新元数据
         data.metadata = {
             version: '1.0.0',
@@ -466,7 +466,7 @@ export const useFoldersStore = defineStore('folders', () => {
             // 检查数据版本并执行迁移
             const currentVersion = '1.0.0';
             const dataVersion = data.metadata?.version || '0.9.0';
-            
+
             if (dataVersion !== currentVersion) {
                 console.log(`数据迁移: ${dataVersion} -> ${currentVersion}`);
                 await migrateData(data, dataVersion, currentVersion);
@@ -544,15 +544,15 @@ export const useFoldersStore = defineStore('folders', () => {
     const getFolderPath = (folderId: string): Folder[] => {
         const path: Folder[] = [];
         let currentId: string | undefined = folderId;
-        
+
         while (currentId) {
             const folder = folders.value.find(f => f.id === currentId);
             if (!folder) break;
-            
+
             path.unshift(folder);
             currentId = folder.parentId;
         }
-        
+
         return path;
     };
 
@@ -570,17 +570,17 @@ export const useFoldersStore = defineStore('folders', () => {
     const getAllChildFolders = (folderId: string): Folder[] => {
         const children: Folder[] = [];
         const folder = folders.value.find(f => f.id === folderId);
-        
+
         if (!folder) return children;
-        
+
         const directChildren = folders.value.filter(f => f.parentId === folderId);
         children.push(...directChildren);
-        
+
         // 递归获取子文件夹的子文件夹
         for (const child of directChildren) {
             children.push(...getAllChildFolders(child.id));
         }
-        
+
         return children;
     };
 
@@ -589,7 +589,7 @@ export const useFoldersStore = defineStore('folders', () => {
      */
     const detectCircularDependency = (folderId: string, targetParentId: string): boolean => {
         if (folderId === targetParentId) return true;
-        
+
         const allChildren = getAllChildFolders(folderId);
         return allChildren.some(child => child.id === targetParentId);
     };
@@ -608,12 +608,12 @@ export const useFoldersStore = defineStore('folders', () => {
                     };
                 }
             }
-            
+
             // 执行批量移动
             for (const folderId of folderIds) {
                 await moveFolder(folderId, targetParentId);
             }
-            
+
             return { success: true };
         } catch (error) {
             return {
@@ -632,7 +632,7 @@ export const useFoldersStore = defineStore('folders', () => {
             for (const folderId of folderIds) {
                 await deleteFolder(folderId);
             }
-            
+
             return { success: true };
         } catch (error) {
             return {
@@ -651,7 +651,7 @@ export const useFoldersStore = defineStore('folders', () => {
             for (const { id, name } of renameList) {
                 await renameFolder(id, name);
             }
-            
+
             return { success: true };
         } catch (error) {
             return {
@@ -685,7 +685,7 @@ export const useFoldersStore = defineStore('folders', () => {
     const getUnboundNodes = (): TabTreeNode[] => {
         // 获取所有绑定的节点ID
         const boundNodeIds = new Set(nodeBindings.value.keys());
-        
+
         // 这里需要从TabsStore获取所有节点，然后过滤出游离态的
         // 由于我们无法直接访问TabsStore，这里返回模拟数据用于测试
         // 在实际应用中，这需要通过事件或共享状态来实现
@@ -701,7 +701,7 @@ export const useFoldersStore = defineStore('folders', () => {
                 tabId: 1,
                 parentId: undefined,
                 children: [],
-                level: 0,
+                depth: 0,
                 isExpanded: true,
                 isVisible: true,
                 folderId: undefined,
@@ -718,14 +718,14 @@ export const useFoldersStore = defineStore('folders', () => {
                 tabId: 2,
                 parentId: undefined,
                 children: [],
-                level: 0,
+                depth: 0,
                 isExpanded: true,
                 isVisible: true,
                 folderId: undefined,
                 bindingState: NodeBindingState.UNBOUND
             }
         ];
-        
+
         // 过滤出游离态节点
         return allNodes.filter(node => !boundNodeIds.has(node.id));
     };
@@ -779,22 +779,22 @@ export const useFoldersStore = defineStore('folders', () => {
      */
     const lazyLoadFolders = async (parentId?: string, limit: number = 50): Promise<Folder[]> => {
         const startTime = Date.now();
-        
+
         // 模拟懒加载逻辑
-        const targetFolders = parentId 
+        const targetFolders = parentId
             ? folders.value.filter(f => f.parentId === parentId)
             : getRootFolders.value;
-        
+
         const result = targetFolders.slice(0, limit);
-        
+
         const endTime = Date.now();
         const duration = endTime - startTime;
-        
+
         // 性能监控
         if (duration > 100) {
             console.warn(`懒加载耗时过长: ${duration}ms`);
         }
-        
+
         return result;
     };
 
@@ -802,17 +802,17 @@ export const useFoldersStore = defineStore('folders', () => {
      * 缓存文件夹数据
      */
     const folderCache = new Map<string, Folder>();
-    
+
     const getCachedFolder = (folderId: string): Folder | undefined => {
         if (folderCache.has(folderId)) {
             return folderCache.get(folderId);
         }
-        
+
         const folder = getFolderById(folderId);
         if (folder) {
             folderCache.set(folderId, folder);
         }
-        
+
         return folder;
     };
 
@@ -829,14 +829,14 @@ export const useFoldersStore = defineStore('folders', () => {
     const incrementalUpdate = async (folderId: string, updates: Partial<Folder>): Promise<void> => {
         const folder = getFolderById(folderId);
         if (!folder) return;
-        
+
         // 应用更新
         Object.assign(folder, updates);
         folder.updatedAt = Date.now();
-        
+
         // 更新缓存
         folderCache.set(folderId, folder);
-        
+
         // 更新元数据
         metadata.value.lastSaved = Date.now();
     };
@@ -849,13 +849,13 @@ export const useFoldersStore = defineStore('folders', () => {
         batchSize: number = 10
     ): Promise<T[]> => {
         const results: T[] = [];
-        
+
         for (let i = 0; i < operations.length; i += batchSize) {
             const batch = operations.slice(i, i + batchSize);
             const batchResults = await Promise.all(batch.map(op => op()));
             results.push(...batchResults);
         }
-        
+
         return results;
     };
 
@@ -864,19 +864,19 @@ export const useFoldersStore = defineStore('folders', () => {
      */
     const searchFolders = (query: string, limit: number = 100): Folder[] => {
         const startTime = Date.now();
-        
+
         const results = folders.value
             .filter(folder => folder.name.toLowerCase().includes(query.toLowerCase()))
             .slice(0, limit);
-        
+
         const endTime = Date.now();
         const duration = endTime - startTime;
-        
+
         // 性能监控
         if (duration > 50) {
             console.warn(`搜索耗时过长: ${duration}ms`);
         }
-        
+
         return results;
     };
 
@@ -958,14 +958,14 @@ export const useFoldersStore = defineStore('folders', () => {
             operation,
             details
         };
-        
+
         errorLog.push(errorEntry);
-        
+
         // 限制错误日志大小
         if (errorLog.length > 100) {
             errorLog.shift();
         }
-        
+
         // 输出到控制台
         console.error(`[${type}] ${operation}: ${message}`, details);
     };
@@ -990,29 +990,29 @@ export const useFoldersStore = defineStore('folders', () => {
         maxRetries: number = errorConfig.maxRetries
     ): Promise<T> => {
         let lastError: Error;
-        
+
         for (let attempt = 0; attempt <= maxRetries; attempt++) {
             try {
                 return await operation();
             } catch (error) {
                 lastError = error as Error;
-                
+
                 if (attempt < maxRetries) {
                     // 等待重试延迟
                     await new Promise(resolve => setTimeout(resolve, errorConfig.retryDelay));
                     continue;
                 }
-                
+
                 // 记录最终失败
                 logError(ErrorType.SYSTEM_ERROR, lastError.message, 'retryOperation', {
                     attempts: attempt + 1,
                     maxRetries
                 });
-                
+
                 throw lastError;
             }
         }
-        
+
         throw lastError!;
     };
 
@@ -1021,13 +1021,13 @@ export const useFoldersStore = defineStore('folders', () => {
      */
     const validateDataConsistency = (): { isValid: boolean; errors: string[] } => {
         const errors: string[] = [];
-        
+
         // 检查文件夹数据
         for (const folder of folders.value) {
             if (!folder.id || !folder.name) {
                 errors.push(`文件夹数据不完整: ${folder.id}`);
             }
-            
+
             // 检查父子关系
             if (folder.parentId) {
                 const parent = folders.value.find(f => f.id === folder.parentId);
@@ -1036,7 +1036,7 @@ export const useFoldersStore = defineStore('folders', () => {
                 }
             }
         }
-        
+
         // 检查节点绑定
         for (const [nodeId, folderId] of nodeBindings.value.entries()) {
             const folder = folders.value.find(f => f.id === folderId);
@@ -1044,7 +1044,7 @@ export const useFoldersStore = defineStore('folders', () => {
                 errors.push(`节点 ${nodeId} 绑定的文件夹 ${folderId} 不存在`);
             }
         }
-        
+
         return {
             isValid: errors.length === 0,
             errors
@@ -1056,23 +1056,23 @@ export const useFoldersStore = defineStore('folders', () => {
      */
     const repairData = (): { repaired: boolean; fixedIssues: string[] } => {
         const fixedIssues: string[] = [];
-        
+
         // 修复孤立的节点绑定
         const validFolderIds = new Set(folders.value.map(f => f.id));
         const orphanedBindings: string[] = [];
-        
+
         for (const [nodeId, folderId] of nodeBindings.value.entries()) {
             if (!validFolderIds.has(folderId)) {
                 orphanedBindings.push(nodeId);
             }
         }
-        
+
         // 清理孤立的绑定
         for (const nodeId of orphanedBindings) {
             nodeBindings.value.delete(nodeId);
             fixedIssues.push(`清理了孤立的节点绑定: ${nodeId}`);
         }
-        
+
         // 修复文件夹层级关系
         for (const folder of folders.value) {
             if (folder.parentId) {
@@ -1083,7 +1083,7 @@ export const useFoldersStore = defineStore('folders', () => {
                 }
             }
         }
-        
+
         return {
             repaired: fixedIssues.length > 0,
             fixedIssues
@@ -1095,13 +1095,13 @@ export const useFoldersStore = defineStore('folders', () => {
      */
     const recoverFromError = async (error: Error, operation: string): Promise<void> => {
         logError(ErrorType.SYSTEM_ERROR, error.message, operation);
-        
+
         // 尝试数据修复
         const repairResult = repairData();
         if (repairResult.repaired) {
             console.log('数据修复完成:', repairResult.fixedIssues);
         }
-        
+
         // 验证数据一致性
         const consistencyCheck = validateDataConsistency();
         if (!consistencyCheck.isValid) {
@@ -1116,27 +1116,27 @@ export const useFoldersStore = defineStore('folders', () => {
         if (error.message.includes('文件夹名称已存在')) {
             return '文件夹名称已存在，请使用其他名称';
         }
-        
+
         if (error.message.includes('文件夹名称不能为空')) {
             return '请输入文件夹名称';
         }
-        
+
         if (error.message.includes('文件夹不存在')) {
             return '文件夹不存在，请刷新页面重试';
         }
-        
+
         if (error.message.includes('循环依赖')) {
             return '无法移动文件夹，会创建循环依赖';
         }
-        
+
         if (error.message.includes('Storage')) {
             return '存储空间不足，请清理浏览器数据后重试';
         }
-        
+
         if (error.message.includes('Network')) {
             return '网络连接异常，请检查网络后重试';
         }
-        
+
         return `操作失败: ${error.message}`;
     };
 

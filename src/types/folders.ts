@@ -4,6 +4,12 @@
 
 import type { TabTreeNode } from './tabs';
 
+// 重新导出TabTreeNode类型
+export type { TabTreeNode };
+
+// 重新导出SerializedFolder类型（避免冲突）
+export type { SerializedFolder as SerializedFolderType };
+
 /**
  * 文件夹接口
  */
